@@ -1,54 +1,29 @@
 # Email Signature Generator
 
-A professional email signature generator built with React. Create beautiful, customizable email signatures for your team with bulk import support.
+A free tool by [Joachim N Mhlongo](https://www.jaykimsly.co.za) for designing a professional email signature and copying it into Gmail, Outlook or Apple Mail.
 
-## Features
+Live: https://email-signature-generator-drab.vercel.app
 
-- 🎨 Customizable colors and layouts
-- 📱 Responsive design (Desktop, Tablet, Mobile)
-- 🖼️ Logo and background pattern support
-- 📊 Bulk import via CSV
-- 🔗 Social media integration (TikTok, LinkedIn, Instagram)
-- 💾 Export signatures for multiple users
+## What it does
 
-## Getting Started
+- **Details:** name, job title, photo, company or brand name, tagline and logo.
+- **Contact:** email, two phone numbers, a WhatsApp chat link, website, address, a call-to-action button and a disclaimer.
+- **Social:** LinkedIn, GitHub, X, Instagram, Facebook, TikTok and YouTube. Blank fields are hidden.
+- **Look:** one-click themes or custom colours, card width and rounding, photo on or off, optional background pattern.
+- **Team signatures:** upload a CSV (template included) to make matching signatures for everyone, then download them all.
+- **Preview** at desktop, tablet and phone widths. The preview *is* the exported HTML, so what you see is what you send.
+- **Copy signature** puts formatted content on the clipboard, so it pastes as a signature (not code) into email apps. **Copy HTML code** and **Download** give the raw HTML.
+- Work is saved in the browser automatically; **Reset** returns to the starting signature.
+- A built-in **Guide** explains each feature and how to install the signature in each email app.
 
-### Install Dependencies
+Images should be hosted links (`https://…`): Gmail and Outlook block uploaded (embedded) images.
 
-```bash
+## Run it
+
+```sh
 npm install
+npm start      # development
+npm run build  # production build in build/
 ```
 
-### Run Development Server
-
-```bash
-npm start
-```
-
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
-
-### Build for Production
-
-```bash
-npm run build
-```
-
-## Deploy to Vercel
-
-1. Push this repository to GitHub
-2. Go to [vercel.com](https://vercel.com)
-3. Click "Add New Project"
-4. Import your GitHub repository
-5. Click "Deploy"
-
-## Usage
-
-1. Fill in personal and company information
-2. Customize colors, layout, and patterns
-3. Upload logo and background images
-4. Add social media links
-5. For bulk generation, download the CSV template, fill it out, and upload
-
-## License
-
-MIT
+© 2026 Joachim N Mhlongo

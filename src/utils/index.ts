@@ -1,4 +1,5 @@
-import { FormData, Colors, Layout } from '../types';
+import { FormData, Colors, Layout, BulkUser } from '../types';
+import { PATTERNS, SOCIALS } from '../constants';
 
 export const hexToRgba = (hex: string, alpha: number): string => {
   const r = parseInt(hex.slice(1, 3), 16);
@@ -7,14 +8,24 @@ export const hexToRgba = (hex: string, alpha: number): string => {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 };
 
-export const parseCSV = (text: string) => {
-  const lines = text.trim().split('\n');
-  const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
-  return lines.slice(1).filter(line => line.trim()).map(line => {
+/** Escapes text for HTML, so names like "O'Brien & Co" can't break the signature. */
+const esc = (s: string): string =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** Adds https:// to bare domains like www.example.com. */
+export const toUrl = (s: string): string => (/^(https?:|mailto:|tel:)/i.test(s) ? s : `https://${s}`);
+
+/** wa.me needs digits only, with the country code. */
+export const whatsappUrl = (number: string): string => `https://wa.me/${number.replace(/\D/g, '')}`;
+
+export const parseCSV = (text: string): BulkUser[] => {
+  const lines = text.trim().split(/\r?\n/);
+  const headers = lines[0].split(',').map((h) => h.trim().toLowerCase());
+  return lines.slice(1).filter((line) => line.trim()).map((line) => {
     const values: string[] = [];
     let current = '';
     let inQuotes = false;
-    for (let char of line) {
+    for (const char of line) {
       if (char === '"') inQuotes = !inQuotes;
       else if (char === ',' && !inQuotes) {
         values.push(current.trim());
@@ -22,30 +33,107 @@ export const parseCSV = (text: string) => {
       } else current += char;
     }
     values.push(current.trim());
-    const user: any = {};
+    const user: Record<string, string> = {};
     headers.forEach((h, i) => { user[h] = values[i] || ''; });
-    return user;
+    return user as BulkUser;
   });
 };
 
-export const generateSignatureHTML = (
-  userData: FormData,
-  colors: Colors,
-  layout: Layout,
-  companyData: { companyName: string; tagline: string; website: string }
-): string => {
-  const d = userData;
-  const hasSocial = d.tiktok || d.linkedin || d.instagram;
-  const cardBgColor = hexToRgba(colors.cardBg, colors.cardOpacity);
-  
-  return `<table cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:760px;background-color:${colors.mainBg};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;"><tr><td style="padding:24px 24px 12px 24px;"><table cellpadding="0" cellspacing="0" border="0" style="width:100%;"><tr>${(d.name || d.title) ? `<td style="width:${layout.cardWidth}%;vertical-align:middle;"><div style="background:${cardBgColor};border-radius:${layout.cardRadius}px;padding:24px 32px;">${d.name ? `<div style="font-size:30px;font-weight:700;color:${colors.textColor};line-height:1.2;margin-bottom:${d.title ? '4px' : '0'};">${d.name}</div>` : ''}${d.title ? `<div style="font-size:18px;font-weight:400;color:${colors.textColor};opacity:0.95;">${d.title}</div>` : ''}</div></td>` : ''}<td style="vertical-align:middle;text-align:right;padding-left:20px;"><table cellpadding="0" cellspacing="0" border="0" style="margin-left:auto;"><tr><td style="vertical-align:middle;padding-right:16px;"><div style="width:80px;height:80px;background:${colors.textColor};border-radius:50%;opacity:0.2;"></div></td><td style="vertical-align:middle;text-align:left;">${companyData.companyName ? `<div style="font-size:26px;font-weight:700;color:${colors.textColor};line-height:1.15;">${companyData.companyName.replace(/\n/g, '<br/>')}</div>` : ''}${companyData.tagline ? `<div style="font-size:13px;font-style:italic;color:${colors.textColor};font-weight:500;margin-top:8px;opacity:0.95;">${companyData.tagline}</div>` : ''}</td></tr></table></td></tr></table></td></tr><tr><td style="padding:18px 24px;"><table cellpadding="0" cellspacing="0" border="0" style="width:100%;"><tr>${d.email ? `<td style="vertical-align:middle;"><a href="mailto:${d.email}" style="color:${colors.textColor};font-size:15px;font-weight:500;text-decoration:none;">✉ ${d.email}</a></td>` : ''}${d.phone ? `<td style="vertical-align:middle;"><a href="tel:${d.phone}" style="color:${colors.textColor};font-size:15px;font-weight:500;text-decoration:none;">📱 ${d.phone}</a></td>` : ''}${hasSocial ? `<td style="vertical-align:middle;">${d.tiktok ? `<a href="${d.tiktok}" style="color:${colors.textColor};text-decoration:none;margin-right:8px;">TikTok</a>` : ''}${d.linkedin ? `<a href="${d.linkedin}" style="color:${colors.textColor};text-decoration:none;margin-right:8px;">LinkedIn</a>` : ''}${d.instagram ? `<a href="${d.instagram}" style="color:${colors.textColor};text-decoration:none;">Instagram</a>` : ''}</td>` : ''}${companyData.website ? `<td style="vertical-align:middle;text-align:right;"><a href="https://${companyData.website}" style="color:${colors.textColor};font-size:15px;font-weight:600;text-decoration:none;">${companyData.website}</a></td>` : ''}</tr></table></td></tr></table>`;
+/**
+ * The signature as email-safe HTML: tables and inline styles only, images by link.
+ * Prefer hosted (https) image links: Gmail and Outlook block uploaded (embedded) images.
+ */
+export const generateSignatureHTML = (d: FormData, colors: Colors, layout: Layout): string => {
+  const font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  const c = colors.textColor;
+  const cardBg = hexToRgba(colors.cardBg, colors.cardOpacity);
+  const pattern = layout.showPattern && layout.patternType !== 'none' ? PATTERNS[layout.patternType as keyof typeof PATTERNS] : '';
+  // Contact items never wrap internally, so a number like +27 83 782 4119 stays on one line.
+  const link = (href: string, text: string, extra = '') =>
+    `<a href="${esc(href)}" style="color:${c};text-decoration:none;white-space:nowrap;${extra}">${text}</a>`;
+  // Hosted (https) images work everywhere; uploaded ones (data:) work in Apple Mail but Gmail and Outlook block them.
+  const httpsOnly = (u: string) => (/^(https:\/\/|data:image\/)/i.test(u) ? u : '');
+  const photo = layout.showPhoto ? httpsOnly(d.photoUrl) : '';
+  const logo = httpsOnly(d.logoUrl);
+
+  // The name card and brand sit side by side when there's room and stack on narrow screens
+  // (inline-blocks wrap without media queries, which many email apps ignore).
+  const nameCardWidthGap = 20;
+  const nameCard = d.name || d.title
+    ? `<div style="display:inline-block;vertical-align:middle;width:100%;max-width:${Math.round(560 * layout.cardWidth / 100)}px;margin:0 0 12px 0;"><table cellpadding="0" cellspacing="0" border="0" style="width:100%;background:${cardBg};border-radius:${layout.cardRadius}px;"><tr>
+        ${photo ? `<td style="padding:18px 0 18px 22px;width:72px;vertical-align:middle;"><img src="${esc(photo)}" width="72" height="72" alt="" style="display:block;width:72px;height:72px;border-radius:50%;border:2px solid ${colors.accent};object-fit:cover;"></td>` : ''}
+        <td style="padding:18px 24px;vertical-align:middle;">
+          ${d.name ? `<div style="font-size:24px;font-weight:700;color:${c};line-height:1.2;">${esc(d.name)}</div>` : ''}
+          ${d.title ? `<div style="font-size:14px;font-weight:600;color:${colors.accent};margin-top:4px;letter-spacing:0.3px;">${esc(d.title)}</div>` : ''}
+        </td></tr></table></div>`
+    : '';
+
+  const brand = logo || d.companyName || d.tagline
+    ? `<div style="display:inline-block;vertical-align:middle;margin:0 0 12px 0;padding-left:${nameCardWidthGap}px;"><table cellpadding="0" cellspacing="0" border="0"><tr>
+        ${logo ? `<td style="vertical-align:middle;padding-right:14px;"><img src="${esc(logo)}" width="56" height="56" alt="${esc(d.companyName || 'Logo')}" style="display:block;width:56px;height:56px;border-radius:12px;"></td>` : ''}
+        <td style="vertical-align:middle;max-width:180px;">
+          ${d.companyName ? `<div style="font-size:20px;font-weight:700;color:${c};line-height:1.15;">${esc(d.companyName).replace(/\n/g, '<br>')}</div>` : ''}
+          ${d.tagline ? `<div style="max-width:180px;font-size:12px;font-style:italic;color:${c};opacity:0.85;margin-top:6px;">${esc(d.tagline)}</div>` : ''}
+        </td></tr></table></div>`
+    : '';
+
+  const contacts = [
+    d.email && link(`mailto:${d.email}`, `✉&nbsp;${esc(d.email)}`),
+    d.phone && link(`tel:${d.phone.replace(/\s/g, '')}`, `☎&nbsp;${esc(d.phone)}`),
+    d.phone2 && link(`tel:${d.phone2.replace(/\s/g, '')}`, `☎&nbsp;${esc(d.phone2)}`),
+    d.whatsapp && link(whatsappUrl(d.whatsapp), 'WhatsApp'),
+    d.website && link(toUrl(d.website), esc(d.website), 'font-weight:600;'),
+    d.address && `<span style="color:${c};opacity:0.85;white-space:nowrap;">${esc(d.address)}</span>`,
+  ].filter(Boolean);
+
+  const socials = SOCIALS.filter((s) => d[s.key]).map((s) =>
+    link(toUrl(d[s.key]), s.label, `display:inline-block;padding:4px 10px;margin:0 6px 6px 0;border:1px solid ${hexToRgba(colors.accent, 0.6)};border-radius:999px;font-size:12px;font-weight:600;`));
+
+  const cta = d.ctaText && d.ctaUrl
+    ? `<a href="${esc(toUrl(d.ctaUrl))}" style="display:inline-block;padding:8px 16px;background:${colors.accent};color:${colors.mainBg};border-radius:8px;font-size:13px;font-weight:700;text-decoration:none;">${esc(d.ctaText)}</a>`
+    : '';
+
+  return `<table cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;background-color:${colors.mainBg};${pattern ? `background-image:${pattern.replace(/"/g, "'")};background-size:${layout.patternSize}px;` : ''}font-family:${font};border-radius:10px;">
+<tr><td style="padding:20px 20px 0 20px;">${nameCard}${brand}</td></tr>
+${contacts.length ? `<tr><td style="padding:10px 20px 4px 20px;font-size:13px;line-height:1.9;color:${c};">${contacts.join(` <span style="color:${colors.accent};padding:0 4px;">·</span> `)}</td></tr>` : ''}
+${socials.length || cta ? `<tr><td style="padding:8px 20px 14px 20px;"><table cellpadding="0" cellspacing="0" border="0" style="width:100%;"><tr><td style="vertical-align:middle;">${socials.join('')}</td>${cta ? `<td style="vertical-align:middle;text-align:right;white-space:nowrap;">${cta}</td>` : ''}</tr></table></td></tr>` : ''}
+${d.disclaimer ? `<tr><td style="padding:8px 20px 14px 20px;font-size:10px;line-height:1.5;color:${c};opacity:0.6;border-top:1px solid ${hexToRgba(c, 0.15)};">${esc(d.disclaimer)}</td></tr>` : ''}
+</table>`;
+};
+
+/**
+ * Copies the signature so it pastes as a signature (not as code) into Gmail, Outlook and Apple Mail.
+ * Falls back to copying the HTML text when the browser can't write rich content.
+ */
+export const copyRichSignature = async (html: string): Promise<'rich' | 'text'> => {
+  if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+    const plain = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    await navigator.clipboard.write([
+      new ClipboardItem({
+        'text/html': new Blob([html], { type: 'text/html' }),
+        'text/plain': new Blob([plain], { type: 'text/plain' }),
+      }),
+    ]);
+    return 'rich';
+  }
+  await navigator.clipboard.writeText(html);
+  return 'text';
+};
+
+export const CSV_COLUMNS = ['name', 'title', 'email', 'phone', 'phone2', 'whatsapp', 'photourl', 'linkedin', 'github', 'x', 'instagram', 'facebook', 'tiktok', 'youtube'];
+
+/** CSV headers are lower-case; map them back onto the form's field names. */
+export const csvUserToForm = (u: BulkUser): Partial<FormData> => {
+  const raw = u as Record<string, string>;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw)) out[k === 'photourl' ? 'photoUrl' : k] = v;
+  return out as Partial<FormData>;
 };
 
 export const downloadCSVTemplate = () => {
-  const headers = ['name', 'title', 'email', 'phone', 'tiktok', 'linkedin', 'instagram'];
-  const example1 = ['Jane Smith', 'Marketing Manager', 'jane@dsf.co.za', '011-234-5678', 'https://tiktok.com/@jane', 'https://linkedin.com/in/janesmith', 'https://instagram.com/jane'];
-  const example2 = ['John Doe', 'Senior Developer', 'john@dsf.co.za', '011-876-5432', '', 'https://linkedin.com/in/johndoe', ''];
-  const csv = [headers.join(','), example1.join(','), example2.join(',')].join('\n');
+  const example1 = ['Thandi Dlamini', 'Office Manager', 'thandi@example.com', '+27 11 000 0001', '', '+27 82 000 0001', '', 'https://linkedin.com/in/example', '', '', '', '', '', ''];
+  const example2 = ['Sipho Ndlovu', 'Technician', 'sipho@example.com', '+27 11 000 0002', '', '', '', '', '', '', '', '', '', ''];
+  const csv = [CSV_COLUMNS.join(','), example1.join(','), example2.join(',')].join('\n');
   const blob = new Blob([csv], { type: 'text/csv' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
